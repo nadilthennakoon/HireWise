@@ -23,8 +23,9 @@ void main() {
 
       connection.on('ReceiveNotification', (arguments) {
         final payload = arguments?.first as Map<String, dynamic>;
-        if (!received.isCompleted)
+        if (!received.isCompleted) {
           received.complete(payload['title'] as String);
+        }
       });
       try {
         await connection.start();
