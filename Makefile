@@ -2,9 +2,10 @@
 
 help:
 	@echo "HireWise Monorepo Commands:"
-	@echo "  api-run              - Run ASP.NET Core API with watch"
-	@echo "  api-build            - Build ASP.NET Core API"
-	@echo "  api-test             - Run unit tests for ASP.NET Core API"
+	@echo "  api-run              - Run the Express API with watch"
+	@echo "  api-build            - Build the Express API"
+	@echo "  api-test             - Run Express API tests"
+	@echo "  api-migrate          - Check the database baseline and apply Prisma migrations"
 	@echo "  web-install          - Install React web app dependencies"
 	@echo "  web-dev              - Run React web app dev server"
 	@echo "  web-test             - Run unit and component tests for React web app"
@@ -18,13 +19,16 @@ help:
 	@echo "  mobile-build-appbundle - Build release Android App Bundle (AAB)"
 
 api-run:
-	dotnet watch --project apps/api/HireWise.Api/HireWise.Api.csproj run
+	npm --prefix apps/api run dev
 
 api-build:
-	dotnet build apps/api/HireWise.Api/HireWise.Api.csproj
+	npm --prefix apps/api run build
 
 api-test:
-	dotnet test apps/api/HireWise.sln -c Release
+	npm --prefix apps/api test
+
+api-migrate:
+	npm --prefix apps/api run db:baseline
 
 web-install:
 	cd apps/web && npm install

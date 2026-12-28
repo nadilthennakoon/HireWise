@@ -33,9 +33,20 @@ services:
       timeout: 3s
       retries: 5
 
-  # 3. ASP.NET Core 8 Web API
-  api:
+  api-migrate:
     build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+      target: migration
+    environment:
+      DATABASE_URL: "postgresql://hirewise_user:hirewise_secure_password_dev@postgres:5432/hirewise_db"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # 3. Express API
+  api:
+    build: &api-build
       context: .
       dockerfile: docker/Dockerfile.api
     container_name: hirewise-api
@@ -43,21 +54,36 @@ services:
     ports:
       - "5101:8080"
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      NODE_ENV: development
       PORT: "8080"
-      ASPNETCORE_URLS: "http://0.0.0.0:8080"
-      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=hirewise_db;Username=hirewise_user;Password=hirewise_secure_password_dev"
-      AiService__BaseUrl: "http://ai-service:8000"
-      AiService__ApiKey: "hw_ai_service_secret_key"
-      Storage__Provider: "LocalStorage"
-      Resend__Enabled: "false"
-      Cors__AllowedOrigins__0: "http://localhost:5173"
-      Cors__AllowedOrigins__1: "http://localhost:3000"
+      DATABASE_URL: "postgresql://hirewise_user:hirewise_secure_password_dev@postgres:5432/hirewise_db"
+      REDIS_URL: "redis://redis:6379"
+      AI_SERVICE_BASE_URL: "http://ai-service:8000"
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-hw_ai_service_secret_key}
+      AI_SERVICE_INTERNAL_KEY: ${AI_SERVICE_INTERNAL_KEY:-hw_internal_callback_key}
+      CLERK_AUTHORITY: ${CLERK_AUTHORITY:-https://helping-anemone-4730.clerk.accounts.dev}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
+      CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:-}
+      STORAGE_PROVIDER: "LocalStorage"
+      RESEND_ENABLED: "false"
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      api-migrate:
+        condition: service_completed_successfully
+      api-uploads-init:
+        condition: service_completed_successfully
+    volumes:
+      - api_uploads:/app/uploads
+
+  api-uploads-init:
+    build: *api-build
+    user: root
+    command: ["sh", "-c", "mkdir -p /app/uploads/resumes && chown node:node /app/uploads /app/uploads/resumes"]
     volumes:
       - api_uploads:/app/uploads
 
@@ -79,22 +105,21 @@ services:
       POSTGRES_PASSWORD: hirewise_secure_password_dev
       DATABASE_URL: "postgresql://hirewise_user:hirewise_secure_password_dev@postgres:5432/hirewise_db"
       DOTNET_API_BASE_URL: "http://api:8080"
-      AI_SERVICE_API_KEY: "hw_ai_service_secret_key"
-      USE_VERTEX_AI: "true"
-      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-hirewise-509609}
-      VERTEX_PROJECT_ID: ${VERTEX_PROJECT_ID:-hirewise-509609}
-      VERTEX_LOCATION: ${VERTEX_LOCATION:-us-central1}
-      GOOGLE_APPLICATION_CREDENTIALS_JSON: ${GOOGLE_APPLICATION_CREDENTIALS_JSON:-}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
-      GEMINI_FLASH_MODEL: ${GEMINI_FLASH_MODEL:-gemini-2.5-flash}
-      GEMINI_PRO_MODEL: ${GEMINI_PRO_MODEL:-gemini-2.5-pro}
-      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-text-embedding-004}
+      DOTNET_API_INTERNAL_KEY: ${AI_SERVICE_INTERNAL_KEY:-hw_internal_callback_key}
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-hw_ai_service_secret_key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_FAST_MODEL: ${OPENAI_FAST_MODEL:-gpt-4o-mini}
+      OPENAI_PRO_MODEL: ${OPENAI_PRO_MODEL:-gpt-4o}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      api-migrate:
+        condition: service_completed_successfully
 
   # 5. React / Vite Web Client (Nginx)
   web:
@@ -107,7 +132,7 @@ services:
     container_name: hirewise-web
     restart: unless-stopped
     ports:
-      - "3000:80"
+      - "3000:8080"
     depends_on:
       - api
 
